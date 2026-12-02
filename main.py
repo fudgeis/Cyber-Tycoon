@@ -1,3 +1,4 @@
+import random
 import time 
 from rich.console import Console
 from rich.panel import Panel
@@ -7,6 +8,13 @@ from rich.prompt import Prompt
 from rich import box 
 
 console = Console()
+
+THREATS = [
+     {"name": "Phishing Bot","damage":15,"reward": 30},
+     {"name": "DDoS Swarm", "damage": 25, "reward": 50},
+     {"name": "Ransomeware Worm","damage": 35, "reward": 75},
+     {"name": "Zero-Day Exploit","damage": 50, "reward": 110},
+]
 
 def get_server_art(rack_level: int, hp: int) -> str:
     status_light = "[bold green]●ONLINE[/bold green]" if hp > 40 else "[bold red]●CRITICAL[/bold red]"
@@ -42,6 +50,7 @@ def get_server_art(rack_level: int, hp: int) -> str:
 
 def render_dashboard(state: dict):
      console.clear()
+     threat = state["current_threat"]
 
      header = Panel(
           f" [bold cyan]netguard: cyber defense tycoon [/bold cyan]  |  "
@@ -59,12 +68,13 @@ def render_dashboard(state: dict):
      stats_table.add_row("[bold]FIREWALL Lvl:[/bold]",f"Lv.{state['firewall']}")
      stats_table.add_row("[bold]MINING SCRIPT:[/bold]", f"+${state['passive_income']}/wave")
      stats_table.add_row("[bold]THREATS BLOCKED:[/bold]", str(state["blocked"]))
+     stats_table.add_row("[bold]INCOMING ATTACK:[/bold]", f"[bold red]{threat['name']} ({threat['damage']} DMG)[/bold red]")
 
      stats_panel = Panel(
           stats_table,
           title="[bold green]SYSTEM TELEMETRY[/bold green]",
           border_style="green",
-          width=42
+          width=44
      )
 
      rack_panel = Panel(
@@ -81,7 +91,20 @@ def render_dashboard(state: dict):
           width=42
      )
 
-     console.print(Columns([stats_panel, rack_panel , log_panel]))
+
+
+     manual_panel = Panel(
+          "[bold underline]How To Defend[/bold underline]\n"
+          "[bold cyan][D]efend:[/bold cyan] Firewall blocks (lv x 5) DMG + safe $.\n"
+          "[bold magenta][C]ounter-Hack:[/bold magenta] 50% chance for 0 DMG and 1.5x $, else full DMG!\n"
+          "[bold green][R]epair ($40): [/bold green] restores +30 Server HP.\n"
+          "[bold yellow][U]pgrade ($150):[/bold yellow] Upgrades Server Rack and income.\n"
+          "[bold red]GOAL:[/bold red] Survive waves! 0 HP = Game over.",
+          title = "[bold magenta]OPS MANUAL[/bold magenta]",
+          border_style="magenta",
+          width=52
+     )
+     console.print(Columns([stats_panel, rack_panel , log_panel,manual_panel]))
 
 def main():
      state = {
@@ -93,6 +116,7 @@ def main():
           "firewall": 1,
           "passive_income": 25,
           "blocked": 0,
+          "current_threat": random.choice(THREATS),
           "last_log":"[cyan]Sytem Booted. All parts monitored and ready.[/cyan]"
      }
 
@@ -100,18 +124,26 @@ def main():
           render_dashboard(state)
 
           action = Prompt.ask(
-               "\n[bold white]Command[/bold white] ([bold cyan]N[/bold cyan]ext Wave / [bold green]M[/bold green]ine Credits / [bold yellow]U[/bold yellow]pgrade Rack[$150] / [bold dim]Q[/bold dim]uit)",
-                choices=["n","m","u","q","N","M","U","Q"],
+               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold green]R[/bold green]epair [$40] / [bold yellow]U[/bold yellow]pgrade [$150] / [bold dim]Q[/bold dim]uit)",
+                choices=["d","c","r","u","q","D","C","R","U","Q"],
                 show_choices=False
           ).lower()
 
           if action == "q":
-               console.print("\n[yellow]SHutting down netguard console...[/yellow]")
+               console.print("\n[yellow]Shutting down netguard console...[/yellow]")
                break
-          elif action == "m":
-               earned = state["passive_income"]
-               state["credits"] += earned
-               state["last_log"] = f"[green]Mining Script Executed! earned +${earned} credits.[/green]"
+          elif action == "d":
+              threat = state["current_threat"]
+              blocked_dmg = state["firewall"] * 5
+              dmg_taken = max(0, threat["damage"] - blocked_dmg)
+              reward = (threat["reward"] // 2) + state["passive_income"]
+              state["hp"] -= dmg_taken
+              state["credits"] += reward 
+              state["blocked"] += 1
+              state["wave"] += 1 
+              state["current_threat"] = random.choice(THREATS)
+              state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]"
+              
           elif action == "u":
                if state["credits"] >= 150 and state["rack_level"] < 3:
                     state["credits"] -= 150
@@ -124,11 +156,36 @@ def main():
                     state["last_log"] = "[yellow]Server Rack is already at maximum Quantum tier![/yellow]"
                else:
                     state["last_log"] = "[red]Insufficient credits! Need $150 to upgrade rack.[/red]"
-          elif action == "n":
-               state["wave"] += 1 
-               state["credits"] += state["passive_income"]
-               state["last_log"] = f"[yellow]Wave{state['wave']} cleared! Passive mining yielded +${state['passive_income']}.[/yellow]"
+          elif action == "c":
+               threat = state["current_threat"]
+               if random.choice([True,False]):
+                    reward = int(threat["reward"] *1.5) + state["passive_income"]
+                    state["credits"] += reward
+                    state["blocked"] += 1 
+                    state["wave"] += 1 
+                    state["current_threat"] = random.choice(THREATS)
+                    state["last_log"] = f"[bold green]COUNTER-HACK SUCCESS! Blocked {threat['name']} (0 DMG) and stole +${reward}![/bold green]"
+               else:
+                    state["hp"] -= threat["damage"]
+                    state["last_log"] = f"[bold red]COUNTER-HACK FAILED bro! Took Full {threat['damage']} DMG from{threat['name']}![/bold red]"
+          elif action == "r":
+             if state["credits"] >= 40 and state["hp"] < state["max_hp"]:
+                  state["credits"] -= 40
+                  state["hp"] = min(state["max_hp"], state["hp"] + 30)
+                  state["last_log"] = "[green]Emergency patch applied! Restored +30 Server HP.[/green]"
+             elif state["hp"] >= state["max_hp"]:
+                  state["last_log"] = "[yellow]Server HP is already at 100%![/yellow]"
+             else:
+                  state["last_log"] = "[red]Insufficient credits! U Need $40 to repair.[/red]"
+                
+     if state["hp"] <= 0:
+          console.print(Panel(
+               f"[bold red]CRITICAL BREACH -- Server Destroyed bro![/bold red]\n"
+               f"Waves Survived:[bold yellow]{state['wave']}[/bold yellow]  |  "
+               f"Threats Blocked:[bold green]{state['blocked']}[/bold green]",
+               border_style="red"
+          ))
+          input("\nPress Enter to exit...")
 
 if __name__=="__main__":
-     main()
-               
+     main()         
