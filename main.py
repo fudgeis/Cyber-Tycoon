@@ -16,6 +16,17 @@ THREATS = [
      {"name": "Zero-Day Exploit","damage": 50, "reward": 110},
 ]
 
+BOSS_THREATS = [
+     {"name": "[BOSS] Hydra Botnet", "damage": 65, "reward": 200},
+     {"name": "[BOSS] Quantum Ransomeware", "damage": 80, "reward": 275},
+     {"name": "[BOSS]Omega Zaero-Day", "damage":95, "reward": 350},
+]
+
+def get_next_threat(wave:int) -> dict:
+     if wave % 5 == 0:
+          return random.choice(BOSS_THREATS)
+     return random.choice(THREATS)
+
 def get_server_art(rack_level: int, hp: int) -> str:
     status_light = "[bold green]●ONLINE[/bold green]" if hp > 40 else "[bold red]●CRITICAL[/bold red]"
     if rack_level == 1:
@@ -98,13 +109,58 @@ def render_dashboard(state: dict):
           "[bold cyan][D]efend:[/bold cyan] Firewall blocks (lv x 5) DMG + safe $.\n"
           "[bold magenta][C]ounter-Hack:[/bold magenta] 50% chance for 0 DMG and 1.5x $, else full DMG!\n"
           "[bold green][R]epair ($40): [/bold green] restores +30 Server HP.\n"
-          "[bold yellow][U]pgrade ($150):[/bold yellow] Upgrades Server Rack and income.\n"
-          "[bold red]GOAL:[/bold red] Survive waves! 0 HP = Game over.",
+          "[bold yellow][S]hop:[/bold yellow] Upgrade Rack, FireWall, or Minig Script!\n"
+          "[bold red]GOAL:[/bold red] Survive waves! Bosses spawn every 5 waves!",
           title = "[bold magenta]OPS MANUAL[/bold magenta]",
           border_style="magenta",
           width=52
      )
      console.print(Columns([stats_panel, rack_panel , log_panel,manual_panel]))
+
+def open_upgrade_shop(state: dict):
+     console.print(Panel(
+          f"[bold yellow]CYBER UPGRADE SHOP[/bold yellow]  |  Your credits: [bold green]${state['credits']}[/bold green]\n\n"
+          f"[bold cyan][1]Upgrade Server Rack ($150)[/bold cyan] -- Current: Tier{state['rack_level']}/3 (+50 Max HP and full healing smsing)\n"
+          f"[bold green][2]Upgrade Firewall ($80)[/bold green] -- Current: lv.{state['firewall']}(Blocks +5 more dmg per turn)\n"
+          f"[bold magenta][3]Upgrade Mining Script ($100)[/bold magenta] -- Current: +${state['passive_income']}/wave (+15/wave)\n"
+          f"[bold dim][4]Back to console[/bold dim]",
+          border_style="yellow"
+     ))
+
+     choice = Prompt.ask(
+          "Select upgrade",
+          choices=["1","2","3","4"],
+          show_choices=False
+     )
+
+     if choice == "1":
+          if state["credits"] >= 150 and state["rack_level"] < 3:
+               state["credits"] -= 150
+               state["rack_level"] += 1
+               state["max_hp"] += 50 
+               state["hp"] = state["max_hp"]
+               state["passive_income"] += 25
+               state["last_log"] = f"[bold cyan]Hardware upgraded to Rack Tier {state['rack_level']}![/bold cyan]"
+          elif state["rack_level"] >= 3:
+               state["last_log"] = "[yellow]Server Rack is already at maximum Quantum tier![/yellow]"
+          else:
+               state["last_log"] = "[red]Insufficient credits! Need $150 for rack upgrade.[/red]"
+
+     elif choice == "2":
+          if state["credits"] >= 80:
+               state["credits"] -= 80
+               state["firewall"] += 1 
+               state["last_log"] = f"[bold green]Firewall upgraded to Lv.{state['firewall']}(now blocks {state['firewall'] * 5} DMG)![/bold green]"
+          else:
+               state["last_log"] = "[red]Insufficient credits! Need $80 for Firewall upgrade.[/red]"
+
+     elif choice == "3":
+          if state["credits"] >= 100:
+               state["credits"] -= 100
+               state["passive_income"] += 15
+               state["last_log"] = f"[bold magenta]Mining Script upgraded! Now earning +${state['passive_income']}/wave![/bold magenta]"
+          else:
+               state["last_log"] = "[red]Insufficient credits! Need $100 for Mining upgrade.[/red]"
 
 def main():
      state = {
@@ -116,7 +172,7 @@ def main():
           "firewall": 1,
           "passive_income": 25,
           "blocked": 0,
-          "current_threat": random.choice(THREATS),
+          "current_threat": get_next_threat(1),
           "last_log":"[cyan]Sytem Booted. All parts monitored and ready.[/cyan]"
      }
 
@@ -124,8 +180,8 @@ def main():
           render_dashboard(state)
 
           action = Prompt.ask(
-               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold green]R[/bold green]epair [$40] / [bold yellow]U[/bold yellow]pgrade [$150] / [bold dim]Q[/bold dim]uit)",
-                choices=["d","c","r","u","q","D","C","R","U","Q"],
+               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold green]R[/bold green]epair [$40] / [bold yellow]S[/bold yellow]hop / [bold dim]Q[/bold dim]uit)",
+                choices=["d","c","r","s","q","D","C","R","S","Q"],
                 show_choices=False
           ).lower()
 
@@ -141,21 +197,12 @@ def main():
               state["credits"] += reward 
               state["blocked"] += 1
               state["wave"] += 1 
-              state["current_threat"] = random.choice(THREATS)
+              state["current_threat"] = get_next_threat(state["wave"])
               state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]"
               
-          elif action == "u":
-               if state["credits"] >= 150 and state["rack_level"] < 3:
-                    state["credits"] -= 150
-                    state["rack_level"] += 1
-                    state["max_hp"] += 50
-                    state["hp"] = state["max_hp"]
-                    state["passive_income"] += 25
-                    state["last_log"] = f"[bold cyan]Hardware upgraded to Rack Tier {state['rack_level']}![/bold cyan]"
-               elif state["rack_level"] >= 3 :
-                    state["last_log"] = "[yellow]Server Rack is already at maximum Quantum tier![/yellow]"
-               else:
-                    state["last_log"] = "[red]Insufficient credits! Need $150 to upgrade rack.[/red]"
+          elif action == "s":
+               open_upgrade_shop(state)
+                
           elif action == "c":
                threat = state["current_threat"]
                if random.choice([True,False]):
@@ -163,7 +210,7 @@ def main():
                     state["credits"] += reward
                     state["blocked"] += 1 
                     state["wave"] += 1 
-                    state["current_threat"] = random.choice(THREATS)
+                    state["current_threat"] = get_next_threat(state["wave"])
                     state["last_log"] = f"[bold green]COUNTER-HACK SUCCESS! Blocked {threat['name']} (0 DMG) and stole +${reward}![/bold green]"
                else:
                     state["hp"] -= threat["damage"]
