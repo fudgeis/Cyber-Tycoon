@@ -1,3 +1,5 @@
+import json
+import os
 import random
 import time 
 from rich.console import Console
@@ -8,6 +10,7 @@ from rich.prompt import Prompt
 from rich import box 
 
 console = Console()
+SAVE_FILE = "save.json"
 
 THREATS = [
      {"name": "Phishing Bot","damage":15,"reward": 30},
@@ -21,6 +24,33 @@ BOSS_THREATS = [
      {"name": "[BOSS] Quantum Ransomeware", "damage": 80, "reward": 275},
      {"name": "[BOSS]Omega Zaero-Day", "damage":95, "reward": 350},
 ]
+
+def load_records() -> dict:
+     if os.path.exists(SAVE_FILE):
+         with open(SAVE_FILE, "r") as f:
+               return json.load(f)
+     return {"best_wave": 1, "career_blocked": 0}
+
+def save_records(records: dict):
+     with open (SAVE_FILE, "w") as f:
+          json.dump(records, f, indent=4)
+
+def trigger_random_event(state: dict) -> str:
+     if random.random() > 0.30:
+          return ""
+     event = random.choice(["grant", "cooling", "surge", "intel"])
+     if event == "grant":
+          state["credits"] += 75
+          return " [bold green][EVENT]Hack CLub Grant Drop: +$75 credits![/bold green]"
+     elif event == "cooling":
+          state["hp"] = min(state["max_hp"], state["hp"] + 25)
+          return " [bold cyan][EVENT] Liquid Cooling Surge: +25 HP restored![/bold cyan]"
+     elif event == "surge":
+          state["hp"] = max(1, state["hp"] - 10)
+          return " [bold red][EVENT] Grid Power Spike: -10 HP restored![/bold red]"
+     else:
+          state["firewall"] += 1
+          return f" [bold yellow][EVENT] Zero-Day Intel Leak: Firewall upgraded to Lv.{state['firewall']}![/bold yellow]"
 
 def get_next_threat(wave:int) -> dict:
      if wave % 5 == 0:
@@ -79,6 +109,7 @@ def render_dashboard(state: dict):
      stats_table.add_row("[bold]FIREWALL Lvl:[/bold]",f"Lv.{state['firewall']}")
      stats_table.add_row("[bold]MINING SCRIPT:[/bold]", f"+${state['passive_income']}/wave")
      stats_table.add_row("[bold]THREATS BLOCKED:[/bold]", str(state["blocked"]))
+     stats_table.add_row("[bold]ALL-TIME BEST:[/bold]", f"[bold yellow]Wave{state['best_wave']}[bold yellow]")
      stats_table.add_row("[bold]INCOMING ATTACK:[/bold]", f"[bold red]{threat['name']} ({threat['damage']} DMG)[/bold red]")
 
      stats_panel = Panel(
@@ -163,6 +194,8 @@ def open_upgrade_shop(state: dict):
                state["last_log"] = "[red]Insufficient credits! Need $100 for Mining upgrade.[/red]"
 
 def main():
+     records = load_records()
+
      state = {
           "wave": 1,
           "credits": 100,
@@ -172,6 +205,7 @@ def main():
           "firewall": 1,
           "passive_income": 25,
           "blocked": 0,
+          "best_wave": records["best_wave"],
           "current_threat": get_next_threat(1),
           "last_log":"[cyan]Sytem Booted. All parts monitored and ready.[/cyan]"
      }
@@ -198,7 +232,8 @@ def main():
               state["blocked"] += 1
               state["wave"] += 1 
               state["current_threat"] = get_next_threat(state["wave"])
-              state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]"
+              event_msg = trigger_random_event(state)
+              state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]{event_msg}"
               
           elif action == "s":
                open_upgrade_shop(state)
@@ -211,7 +246,8 @@ def main():
                     state["blocked"] += 1 
                     state["wave"] += 1 
                     state["current_threat"] = get_next_threat(state["wave"])
-                    state["last_log"] = f"[bold green]COUNTER-HACK SUCCESS! Blocked {threat['name']} (0 DMG) and stole +${reward}![/bold green]"
+                    event_msg = trigger_random_event(state)
+                    state["last_log"] = f"[bold green]COUNTER-HACK SUCCESS! Blocked {threat['name']} (0 DMG) and stole +${reward}![/bold green]{event_msg}"
                else:
                     state["hp"] -= threat["damage"]
                     state["last_log"] = f"[bold red]COUNTER-HACK FAILED bro! Took Full {threat['damage']} DMG from{threat['name']}![/bold red]"
@@ -226,6 +262,11 @@ def main():
                   state["last_log"] = "[red]Insufficient credits! U Need $40 to repair.[/red]"
                 
      if state["hp"] <= 0:
+          if state["wave"] > records["best_wave"]:
+               records["best_wave"] = state["wave"]
+          records["career_blocked"] += state["blocked"]
+          save_records(records)
+
           console.print(Panel(
                f"[bold red]CRITICAL BREACH -- Server Destroyed bro![/bold red]\n"
                f"Waves Survived:[bold yellow]{state['wave']}[/bold yellow]  |  "
