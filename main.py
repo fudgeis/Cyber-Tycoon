@@ -6,7 +6,8 @@ try:
      import winsound
 except ImportError:
      winsound = None
-from rich.console import Console
+from rich.console import Console, Group
+from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.columns import Columns
@@ -75,19 +76,27 @@ def play_sfx(kind: str):
 
 def select_difficulty() -> dict:
      console.clear()
-     console.print(Panel(
-          "[bold cyan]NETGUARD OS v2.0 -- Select Security Clearance[/bold cyan]\n\n"
-          "[bold green][1] Recruit (Easy)[/bold green] -- $150 Credits | 120 HP | 0.8x Enemy DMG\n"
-          "[bold yellow][2] Analyst (Normal)[/bold yellow] -- $100 Credits | 100 HP | 1.0x Enemy DMG\n"
-          "[bold red][3] Elite (Hardcore)[/bold red] -- $75 Credits | 80 HP | 1.3x Enemy DMG (+25% Credits)",
-          border_style="cyan"
-     ))
+     lines = [
+        "[bold cyan]====================================================[/bold cyan]",
+        "[bold cyan]   NETGUARD OS v2.0 — SELECT SECURITY CLEARANCE     [/bold cyan]",
+        "[bold cyan]====================================================[/bold cyan]",
+        "[bold green][1] Recruit (Easy)[/bold green]   — $150 Credits | 120 HP | 0.8x Enemy DMG",
+        "[bold yellow][2] Analyst (Normal)[/bold yellow] — $100 Credits | 100 HP | 1.0x Enemy DMG",
+        "[bold red][3] Elite (Hardcore)[/bold red] — $75 Credits  | 80 HP  | 1.3x Enemy DMG (+25% $)",
+        "[bold cyan]====================================================[/bold cyan]",
+     ]
+     for line in lines:
+          console.print(line)
+          time.sleep(0.08)
+          
+     
+     
      choice = Prompt.ask("Select mode", choices=["1","2","3"], show_choices=False)
      if choice == "1":
-          return {"label": "RECRUIT", "credits": 150, "hp": 120, "dmg_mult":0.8, "reward_mult": 1.0}
+          return {"label": "RECRUIT", "credits": 150, "hp": 120, "dmg_mult": 0.8, "reward_mult": 1.0}
      elif choice == "3":
-          return {"label": "ELITE", "credits": 75,"hp":80, "dmg_mult": 0.8, "reward_mult": 1.0}
-     return {"label": "ANALYST", "credits":100, "hp": 100, "dmg_mult": 1.0, "reward_mult": 1.0}
+          return {"label": "ELITE", "credits": 75, "hp": 80, "dmg_mult": 1.3, "reward_mult": 1.25}
+     return {"label": "ANALYST", "credits": 100, "hp": 100, "dmg_mult": 1.0, "reward_mult": 1.0}
 
 def get_next_threat(wave:int) -> dict:
      if wave % 5 == 0:
@@ -126,7 +135,7 @@ def get_server_art(rack_level: int, hp: int) -> str:
             f"   [magenta]╚══════════════════════╝[/magenta]"
         )
 
-def render_dashboard(state: dict):
+def render_dashboard(state: dict, animate: bool = True):
      console.clear()
      threat = state["current_threat"]
      scaled_dmg = int(threat["damage"] * state["dmg_mult"])
@@ -184,7 +193,23 @@ def render_dashboard(state: dict):
           border_style="magenta",
           width=52
      )
-     console.print(Columns([stats_panel, rack_panel , log_panel,manual_panel]))
+     if not animate:
+          console.print(header)
+          console.print(Columns([stats_panel, rack_panel , log_panel,manual_panel]))
+          return
+
+     stages = [
+          Group(header),
+          Group(header, Columns([stats_panel])),
+          Group(header, Columns([stats_panel, rack_panel])),
+          Group(header, Columns([stats_panel, rack_panel, log_panel])),
+          Group(header, Columns([stats_panel, rack_panel, log_panel, manual_panel])),
+     ]
+
+     with Live(stages[0], console=console, refresh_per_second=20) as live:
+          for stage in stages[1:]:
+               time.sleep(0.14)
+               live.update(stage)
 
 def open_upgrade_shop(state: dict):
      console.print(Panel(
