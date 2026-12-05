@@ -2,6 +2,10 @@ import json
 import os
 import random
 import time 
+try:
+     import winsound
+except ImportError:
+     winsound = None
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -52,6 +56,39 @@ def trigger_random_event(state: dict) -> str:
           state["firewall"] += 1
           return f" [bold yellow][EVENT] Zero-Day Intel Leak: Firewall upgraded to Lv.{state['firewall']}![/bold yellow]"
 
+def play_sfx(kind: str):
+     if not winsound:
+          return
+     try:
+          if kind == "defend":
+               winsound.MessageBeep(winsound.MB_OK)
+          elif kind == "counter_win":
+               winsound.MessageBeep(winsound.MB_ICONASTERISK)
+          elif kind == "damage":
+               winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+          elif kind == "upgrade":
+               winsound.MessageBeep(winsound.MB_ICONASTERISK)
+          elif kind == "gameover":
+               winsound.MessageBeep(winsound.MB_ICONHAND)
+     except Exception:
+          pass
+
+def select_difficulty() -> dict:
+     console.clear()
+     console.print(Panel(
+          "[bold cyan]NETGUARD OS v2.0 -- Select Security Clearance[/bold cyan]\n\n"
+          "[bold green][1] Recruit (Easy)[/bold green] -- $150 Credits | 120 HP | 0.8x Enemy DMG\n"
+          "[bold yellow][2] Analyst (Normal)[/bold yellow] -- $100 Credits | 100 HP | 1.0x Enemy DMG\n"
+          "[bold red][3] Elite (Hardcore)[/bold red] -- $75 Credits | 80 HP | 1.3x Enemy DMG (+25% Credits)",
+          border_style="cyan"
+     ))
+     choice = Prompt.ask("Select mode", choices=["1","2","3"], show_choices=False)
+     if choice == "1":
+          return {"label": "RECRUIT", "credits": 150, "hp": 120, "dmg_mult":0.8, "reward_mult": 1.0}
+     elif choice == "3":
+          return {"label": "ELITE", "credits": 75,"hp":80, "dmg_mult": 0.8, "reward_mult": 1.0}
+     return {"label": "ANALYST", "credits":100, "hp": 100, "dmg_mult": 1.0, "reward_mult": 1.0}
+
 def get_next_threat(wave:int) -> dict:
      if wave % 5 == 0:
           return random.choice(BOSS_THREATS)
@@ -92,9 +129,10 @@ def get_server_art(rack_level: int, hp: int) -> str:
 def render_dashboard(state: dict):
      console.clear()
      threat = state["current_threat"]
+     scaled_dmg = int(threat["damage"] * state["dmg_mult"])
 
      header = Panel(
-          f" [bold cyan]netguard: cyber defense tycoon [/bold cyan]  |  "
+          f" [bold cyan]netguard: cyber defense tycoon [/bold cyan] [{state['mode']}] |  "
           f"Wave: [bold yellow]{state['wave']}[/bold yellow]  |  "
           f"Credits: [bold green]${state['credits']}[/bold green]  |  "
           f"Server HP: [bold red]{state['hp']}/{state['max_hp']}[/bold red]",
@@ -110,7 +148,7 @@ def render_dashboard(state: dict):
      stats_table.add_row("[bold]MINING SCRIPT:[/bold]", f"+${state['passive_income']}/wave")
      stats_table.add_row("[bold]THREATS BLOCKED:[/bold]", str(state["blocked"]))
      stats_table.add_row("[bold]ALL-TIME BEST:[/bold]", f"[bold yellow]Wave{state['best_wave']}[bold yellow]")
-     stats_table.add_row("[bold]INCOMING ATTACK:[/bold]", f"[bold red]{threat['name']} ({threat['damage']} DMG)[/bold red]")
+     stats_table.add_row("[bold]INCOMING ATTACK:[/bold]", f"[bold red]{threat['name']} ({scaled_dmg} DMG)[/bold red]")
 
      stats_panel = Panel(
           stats_table,
@@ -171,6 +209,7 @@ def open_upgrade_shop(state: dict):
                state["max_hp"] += 50 
                state["hp"] = state["max_hp"]
                state["passive_income"] += 25
+               play_sfx("upgrade")
                state["last_log"] = f"[bold cyan]Hardware upgraded to Rack Tier {state['rack_level']}![/bold cyan]"
           elif state["rack_level"] >= 3:
                state["last_log"] = "[yellow]Server Rack is already at maximum Quantum tier![/yellow]"
@@ -181,6 +220,7 @@ def open_upgrade_shop(state: dict):
           if state["credits"] >= 80:
                state["credits"] -= 80
                state["firewall"] += 1 
+               play_sfx("upgrade")
                state["last_log"] = f"[bold green]Firewall upgraded to Lv.{state['firewall']}(now blocks {state['firewall'] * 5} DMG)![/bold green]"
           else:
                state["last_log"] = "[red]Insufficient credits! Need $80 for Firewall upgrade.[/red]"
@@ -189,25 +229,30 @@ def open_upgrade_shop(state: dict):
           if state["credits"] >= 100:
                state["credits"] -= 100
                state["passive_income"] += 15
+               play_sfx("upgrade")
                state["last_log"] = f"[bold magenta]Mining Script upgraded! Now earning +${state['passive_income']}/wave![/bold magenta]"
           else:
                state["last_log"] = "[red]Insufficient credits! Need $100 for Mining upgrade.[/red]"
 
 def main():
      records = load_records()
+     diff = select_difficulty()
 
      state = {
+          "mode": diff["label"],
           "wave": 1,
-          "credits": 100,
-          "hp": 100,
-          "max_hp": 100,
+          "credits": diff["hp"],
+          "hp": diff["hp"],
+          "max_hp": diff["hp"],
+          "dmg_mult": diff["dmg_mult"],
+          "reward_mult": diff["reward_mult"],
           "rack_level": 1,
           "firewall": 1,
           "passive_income": 25,
           "blocked": 0,
           "best_wave": records["best_wave"],
           "current_threat": get_next_threat(1),
-          "last_log":"[cyan]Sytem Booted. All parts monitored and ready.[/cyan]"
+          "last_log":f"[cyan]Booted in {diff['label']} clearance. All parts monitored.[/cyan]"
      }
 
      while state["hp"] > 0:
@@ -224,14 +269,16 @@ def main():
                break
           elif action == "d":
               threat = state["current_threat"]
+              scaled_dmg = int(threat["damage"] * state["dmg_mult"])
               blocked_dmg = state["firewall"] * 5
-              dmg_taken = max(0, threat["damage"] - blocked_dmg)
-              reward = (threat["reward"] // 2) + state["passive_income"]
+              dmg_taken = max(0, scaled_dmg - blocked_dmg)
+              reward = int(((threat["reward"] // 2) + state ["passive_income"]) * state["reward_mult"])
               state["hp"] -= dmg_taken
               state["credits"] += reward 
               state["blocked"] += 1
               state["wave"] += 1 
               state["current_threat"] = get_next_threat(state["wave"])
+              play_sfx("damage" if dmg_taken > 0 else "defend")
               event_msg = trigger_random_event(state)
               state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]{event_msg}"
               
@@ -241,16 +288,19 @@ def main():
           elif action == "c":
                threat = state["current_threat"]
                if random.choice([True,False]):
-                    reward = int(threat["reward"] *1.5) + state["passive_income"]
+                    reward = int(((threat["reward"] * 1.5) + state["passive_income"]) * state["reward_mult"])
                     state["credits"] += reward
                     state["blocked"] += 1 
                     state["wave"] += 1 
                     state["current_threat"] = get_next_threat(state["wave"])
+                    play_sfx("counter_win")
                     event_msg = trigger_random_event(state)
                     state["last_log"] = f"[bold green]COUNTER-HACK SUCCESS! Blocked {threat['name']} (0 DMG) and stole +${reward}![/bold green]{event_msg}"
                else:
-                    state["hp"] -= threat["damage"]
-                    state["last_log"] = f"[bold red]COUNTER-HACK FAILED bro! Took Full {threat['damage']} DMG from{threat['name']}![/bold red]"
+                    scaled_dmg = int(threat["damage"] * state["dmg_mult"])
+                    state["hp"] -= scaled_dmg
+                    play_sfx("damage")
+                    state["last_log"] = f"[bold red]COUNTER-HACK FAILED bro! Took Full {scaled_dmg} DMG from{threat['name']}![/bold red]"
           elif action == "r":
              if state["credits"] >= 40 and state["hp"] < state["max_hp"]:
                   state["credits"] -= 40
@@ -262,6 +312,7 @@ def main():
                   state["last_log"] = "[red]Insufficient credits! U Need $40 to repair.[/red]"
                 
      if state["hp"] <= 0:
+          play_sfx("gameover")
           if state["wave"] > records["best_wave"]:
                records["best_wave"] = state["wave"]
           records["career_blocked"] += state["blocked"]
