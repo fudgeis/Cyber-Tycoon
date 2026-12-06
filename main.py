@@ -33,12 +33,28 @@ BOSS_THREATS = [
 def load_records() -> dict:
      if os.path.exists(SAVE_FILE):
          with open(SAVE_FILE, "r") as f:
-               return json.load(f)
-     return {"best_wave": 1, "career_blocked": 0}
+             data = json.load(f)
+             if "badges" not in data:
+                 data["badges"] = []
+             return data 
+     return {"best_wave": 1, "career_blocked": 0, "badges": []}
 
 def save_records(records: dict):
      with open (SAVE_FILE, "w") as f:
           json.dump(records, f, indent=4)
+
+def update_badges(state: dict, records: dict) -> list:
+     unlocked = set(records.get("badges", []))
+     if state["blocked"] >= 1:
+          unlocked.add("FIRST BLOOD")
+     if state["rack_level"] >= 3:
+          unlocked.add("QUANTUM ARCHITECT")
+     if state["wave"] > 5:
+          unlocked.add("BOSS SLAYER")
+     if state["mode"] == "ELITE" and state["wave"] >= 10:
+          unlocked.add("ELITE OPERATIVE")
+     records["badges"] = sorted(list(unlocked))
+     return records["badges"]
 
 def trigger_random_event(state: dict) -> str:
      if random.random() > 0.30:
@@ -137,6 +153,11 @@ def get_server_art(rack_level: int, hp: int) -> str:
 
 def render_dashboard(state: dict, animate: bool = True):
      console.clear()
+     if state["wave"] % 5 == 0:
+          console.print(Panel(
+               f"[bold red]⚠ Warning: Boss Wave! {state['wave']} INCOMING -- {state['current_threat']['name']} ⚠[/bold red]",
+               border_style="bold red"
+          ))
      threat = state["current_threat"]
      scaled_dmg = int(threat["damage"] * state["dmg_mult"])
 
@@ -149,7 +170,6 @@ def render_dashboard(state: dict, animate: bool = True):
           style="white on black"
           
      )
-     console.print(header)
 
      stats_table= Table(show_header=False, box=box.SIMPLE)
      stats_table.add_row("[bold]RACK TIER:[/bold]", f"level{state['rack_level']}")
@@ -341,12 +361,15 @@ def main():
           if state["wave"] > records["best_wave"]:
                records["best_wave"] = state["wave"]
           records["career_blocked"] += state["blocked"]
+          badges = update_badges(state, records)
           save_records(records)
 
+          badge_text = ",". join(badges) if badges else "None yet"
           console.print(Panel(
                f"[bold red]CRITICAL BREACH -- Server Destroyed bro![/bold red]\n"
                f"Waves Survived:[bold yellow]{state['wave']}[/bold yellow]  |  "
-               f"Threats Blocked:[bold green]{state['blocked']}[/bold green]",
+               f"Threats Blocked:[bold green]{state['blocked']}[/bold green] (Career Total: [bold green]{records['career_blocked']}[/bold green])\n"
+               f"Unlocked Badges: [bold magenta]{badge_text}[/bold magenta]",
                border_style="red"
           ))
           input("\nPress Enter to exit...")
