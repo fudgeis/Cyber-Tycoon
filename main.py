@@ -105,8 +105,6 @@ def select_difficulty() -> dict:
           console.print(line)
           time.sleep(0.08)
           
-     
-     
      choice = Prompt.ask("Select mode", choices=["1","2","3"], show_choices=False)
      if choice == "1":
           return {"label": "RECRUIT", "credits": 150, "hp": 120, "dmg_mult": 0.8, "reward_mult": 1.0}
@@ -114,10 +112,14 @@ def select_difficulty() -> dict:
           return {"label": "ELITE", "credits": 75, "hp": 80, "dmg_mult": 1.3, "reward_mult": 1.25}
      return {"label": "ANALYST", "credits": 100, "hp": 100, "dmg_mult": 1.0, "reward_mult": 1.0}
 
-def get_next_threat(wave:int) -> dict:
-     if wave % 5 == 0:
-          return random.choice(BOSS_THREATS)
-     return random.choice(THREATS)
+def get_next_threat(wave:int) -> dict:   
+     base=random.choice(BOSS_THREATS) if wave % 5 == 0 else random.choice(THREATS)
+     scale = 1.0 + ((wave -1) // 5) * 0.15
+     return {
+          "name":base["name"],
+          "damage": int(base["damage"] * scale),
+          "reward": int(base["reward"] * scale),
+     }
 
 def get_server_art(rack_level: int, hp: int) -> str:
     status_light = "[bold green]●ONLINE[/bold green]" if hp > 40 else "[bold red]●CRITICAL[/bold red]"
@@ -151,6 +153,59 @@ def get_server_art(rack_level: int, hp: int) -> str:
             f"   [magenta]╚══════════════════════╝[/magenta]"
         )
 
+def tick_cooldowns(state: dict):
+     for key in state["cooldowns"]:
+          if state["cooldowns"][key] > 0:
+               state["cooldowns"][key] -= 1
+
+def open_abilities_menu(state: dict):
+    cd = state["cooldowns"]
+    emp_status = "[bold green]READY[/bold green]" if cd["emp"] == 0 else f"[bold red]{cd['emp']} waves[/bold red]"
+    trace_status = "[bold green]READY[/bold green]" if cd["trace"] == 0 else f"[bold red]{cd['trace']} waves[/bold red]"
+    snap_status = "[bold green]READY[/bold green]" if cd["snap"] == 0 else f"[bold red]{cd['snap']} waves[/bold red]"
+
+    console.print(Panel(
+        f"[bold cyan]ACTIVE CYBER ABILITIES[/bold cyan]\n\n"
+        f"[bold cyan][1] EMP Shockwave[/bold cyan] ({emp_status}) — Bypass current threat (0 DMG) & advance wave.\n"
+        f"[bold magenta][2] Overclocked Trace[/bold magenta] ({trace_status}) — Next Counter-Hack is 100% guaranteed & 2x moneh!\n"
+        f"[bold green][3] Kernel Snapshot[/bold green] ({snap_status}) — Restore Server HP to 100% for free.\n"
+        f"[bold dim][4] Back to console[/bold dim]",
+        border_style="cyan"
+    ))
+
+    choice = Prompt.ask("Select ability", choices=["1", "2", "3", "4"], show_choices=False)
+
+    if choice == "1":
+        if cd["emp"] == 0:
+            threat = state["current_threat"]
+            cd["emp"] = 3
+            state["blocked"] += 1
+            state["wave"] += 1
+            state["current_threat"] = get_next_threat(state["wave"])
+            play_sfx("counter_win")
+            state["last_log"] = f"[bold cyan]EMP SHOCKWAVE! Neutralised {threat['name']} (0 DMG) and advanced wave![/bold cyan]"
+        else:
+            state["last_log"] = f"[red]EMP Shockwave recharging ({cd['emp']} waves left)![/red]"
+
+    elif choice == "2":
+        if cd["trace"] == 0:
+            cd["trace"] = 4
+            state["guarenteed_counter"] = True
+            play_sfx("upgrade")
+            state["last_log"] = "[bold magenta]Overclocked Trace Active! Next Counter-Hack is 100% guaranteed and 2x $![/bold magenta]"
+        else:
+            state["last_log"] = f"[red]Overclocked Trace recharging ({cd['trace']} waves left)![/red]"
+
+    elif choice == "3":
+        if cd["snap"] == 0:
+            cd["snap"] = 5
+            state["hp"] = state["max_hp"]
+            play_sfx("upgrade")
+            state["last_log"] = "[bold green]Kernel Snapshot Restored! Server HP back to 100%[/bold green]"
+        else:
+            state["last_log"] = f"[red]Kernel Snapshot recharging ({cd['snap']} waves left)![/red]"
+              
+           
 def render_dashboard(state: dict, animate: bool = True):
      console.clear()
      if state["wave"] % 5 == 0:
@@ -200,12 +255,11 @@ def render_dashboard(state: dict, animate: bool = True):
           width=42
      )
 
-
-
      manual_panel = Panel(
           "[bold underline]How To Defend[/bold underline]\n"
           "[bold cyan][D]efend:[/bold cyan] Firewall blocks (lv x 5) DMG + safe $.\n"
           "[bold magenta][C]ounter-Hack:[/bold magenta] 50% chance for 0 DMG and 1.5x $, else full DMG!\n"
+          "[bold cyan][A]bilities:[/bold cyan] EMP, Overclock Trace, or full heal!\n"
           "[bold green][R]epair ($40): [/bold green] restores +30 Server HP.\n"
           "[bold yellow][S]hop:[/bold yellow] Upgrade Rack, FireWall, or Minig Script!\n"
           "[bold red]GOAL:[/bold red] Survive waves! Bosses spawn every 5 waves!",
@@ -296,6 +350,8 @@ def main():
           "passive_income": 25,
           "blocked": 0,
           "best_wave": records["best_wave"],
+          "cooldowns": {"emp": 0, "trace": 0, "snap": 0},
+          "guarenteed_counter": False,
           "current_threat": get_next_threat(1),
           "last_log":f"[cyan]Booted in {diff['label']} clearance. All parts monitored.[/cyan]"
      }
@@ -304,14 +360,15 @@ def main():
           render_dashboard(state)
 
           action = Prompt.ask(
-               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold green]R[/bold green]epair [$40] / [bold yellow]S[/bold yellow]hop / [bold dim]Q[/bold dim]uit)",
-                choices=["d","c","r","s","q","D","C","R","S","Q"],
+               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold cyan]A[/bold cyan]bilities / [bold green]R[/bold green]epair [$40] / [bold yellow]S[/bold yellow]hop / [bold dim]Q[/bold dim]uit)",
+                choices=["d","c","a","r","s","q","D","C","A","R","S","Q"],
                 show_choices=False
           ).lower()
 
           if action == "q":
                console.print("\n[yellow]Shutting down netguard console...[/yellow]")
                break
+
           elif action == "d":
               threat = state["current_threat"]
               scaled_dmg = int(threat["damage"] * state["dmg_mult"])
@@ -322,6 +379,7 @@ def main():
               state["credits"] += reward 
               state["blocked"] += 1
               state["wave"] += 1 
+              tick_cooldowns(state)
               state["current_threat"] = get_next_threat(state["wave"])
               play_sfx("damage" if dmg_taken > 0 else "defend")
               event_msg = trigger_random_event(state)
@@ -332,11 +390,14 @@ def main():
                 
           elif action == "c":
                threat = state["current_threat"]
-               if random.choice([True,False]):
-                    reward = int(((threat["reward"] * 1.5) + state["passive_income"]) * state["reward_mult"])
+               if state["guarenteed_counter"] or random.choice([True, False]):
+                    mult = 2.0 if state ["guarenteed_counter"] else 1.5
+                    state["guarenteed_counter"] = False
+                    reward = int(((threat["reward"] * mult) + state["passive_income"]) * state["reward_mult"])
                     state["credits"] += reward
                     state["blocked"] += 1 
                     state["wave"] += 1 
+                    tick_cooldowns(state)
                     state["current_threat"] = get_next_threat(state["wave"])
                     play_sfx("counter_win")
                     event_msg = trigger_random_event(state)
@@ -346,6 +407,7 @@ def main():
                     state["hp"] -= scaled_dmg
                     play_sfx("damage")
                     state["last_log"] = f"[bold red]COUNTER-HACK FAILED bro! Took Full {scaled_dmg} DMG from{threat['name']}![/bold red]"
+
           elif action == "r":
              if state["credits"] >= 40 and state["hp"] < state["max_hp"]:
                   state["credits"] -= 40
@@ -355,7 +417,10 @@ def main():
                   state["last_log"] = "[yellow]Server HP is already at 100%![/yellow]"
              else:
                   state["last_log"] = "[red]Insufficient credits! U Need $40 to repair.[/red]"
-                
+
+          elif action == "a":
+               open_abilities_menu(state)
+
      if state["hp"] <= 0:
           play_sfx("gameover")
           if state["wave"] > records["best_wave"]:
