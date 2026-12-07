@@ -18,16 +18,18 @@ console = Console()
 SAVE_FILE = "save.json"
 
 THREATS = [
-     {"name": "Phishing Bot","damage":15,"reward": 30},
-     {"name": "DDoS Swarm", "damage": 25, "reward": 50},
-     {"name": "Ransomeware Worm","damage": 35, "reward": 75},
-     {"name": "Zero-Day Exploit","damage": 50, "reward": 110},
+     {"name": "Phishing Bot","damage":15,"reward": 30, "trait":"NORMAL"},
+     {"name": "DDoS Swarm", "damage": 25, "reward": 50, "trait":"NORMAL"},
+     {"name": "Rootkit Ghost [STEALTH]", "damage":32, "reward": 80, "trait":"STEALTH"},
+     {"name": "Crypto-Miner [LEECH]", "damage": 22, "reward": 70, "trait": "LEECH"},
+     {"name": "RansomWare Worm", "damage": 35, "reward": 75, "trait": "NORMAL"},
+     {"name": "Zero-Day Exploit", "damage":50, "reward":110,"trait": "NORMAL"},
 ]
 
 BOSS_THREATS = [
-     {"name": "[BOSS] Hydra Botnet", "damage": 65, "reward": 200},
-     {"name": "[BOSS] Quantum Ransomeware", "damage": 80, "reward": 275},
-     {"name": "[BOSS]Omega Zaero-Day", "damage":95, "reward": 350},
+     {"name": "[BOSS] Hydra Botnet", "damage": 65, "reward": 225, "trait": "BOSS", "phases": 2},
+     {"name": "[BOSS] Quantum Ransomeware", "damage": 80, "reward": 300, "trait": "BOSS", "phases":2},
+     {"name": "[BOSS]Omega Zaero-Day", "damage":95, "reward": 350, "trait": "BOSS", "phases": 2},
 ]
 
 def load_records() -> dict:
@@ -112,14 +114,17 @@ def select_difficulty() -> dict:
           return {"label": "ELITE", "credits": 75, "hp": 80, "dmg_mult": 1.3, "reward_mult": 1.25}
      return {"label": "ANALYST", "credits": 100, "hp": 100, "dmg_mult": 1.0, "reward_mult": 1.0}
 
-def get_next_threat(wave:int) -> dict:   
-     base=random.choice(BOSS_THREATS) if wave % 5 == 0 else random.choice(THREATS)
-     scale = 1.0 + ((wave -1) // 5) * 0.15
-     return {
-          "name":base["name"],
-          "damage": int(base["damage"] * scale),
-          "reward": int(base["reward"] * scale),
-     }
+def get_next_threat(wave: int) -> dict:
+    base = random.choice(BOSS_THREATS) if wave % 5 == 0 else random.choice(THREATS)
+    scale = 1.0 + ((wave - 1) // 5) * 0.15
+    return {
+        "name": base["name"],
+        "damage": int(base["damage"] * scale),
+        "reward": int(base["reward"] * scale),
+        "trait": base.get("trait", "NORMAL"),
+        "phases": base.get("phases", 1),
+    }
+     
 
 def get_server_art(rack_level: int, hp: int) -> str:
     status_light = "[bold green]●ONLINE[/bold green]" if hp > 40 else "[bold red]●CRITICAL[/bold red]"
@@ -231,8 +236,9 @@ def render_dashboard(state: dict, animate: bool = True):
      stats_table.add_row("[bold]FIREWALL Lvl:[/bold]",f"Lv.{state['firewall']}")
      stats_table.add_row("[bold]MINING SCRIPT:[/bold]", f"+${state['passive_income']}/wave")
      stats_table.add_row("[bold]THREATS BLOCKED:[/bold]", str(state["blocked"]))
-     stats_table.add_row("[bold]ALL-TIME BEST:[/bold]", f"[bold yellow]Wave{state['best_wave']}[bold yellow]")
-     stats_table.add_row("[bold]INCOMING ATTACK:[/bold]", f"[bold red]{threat['name']} ({scaled_dmg} DMG)[/bold red]")
+     stats_table.add_row("[bold]ALL-TIME BEST:[/bold]", f"[bold yellow]Wave{state['best_wave']}[/bold yellow]")
+     phase_tag = f" [Phase {threat.get('phases', 1)} left]" if threat.get("phases", 1) > 1 else ""
+     stats_table.add_row("[bold]INCOMING ATTACK:[/bold]", f"[bold red]{threat['name']}{phase_tag} ({scaled_dmg} DMG)[/bold red]")
 
      stats_panel = Panel(
           stats_table,
@@ -356,8 +362,11 @@ def main():
           "last_log":f"[cyan]Booted in {diff['label']} clearance. All parts monitored.[/cyan]"
      }
 
+     first_render  = True
+
      while state["hp"] > 0:
           render_dashboard(state)
+          first_render = False
 
           action = Prompt.ask(
                "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold cyan]A[/bold cyan]bilities / [bold green]R[/bold green]epair [$40] / [bold yellow]S[/bold yellow]hop / [bold dim]Q[/bold dim]uit)",
@@ -372,18 +381,25 @@ def main():
           elif action == "d":
               threat = state["current_threat"]
               scaled_dmg = int(threat["damage"] * state["dmg_mult"])
-              blocked_dmg = state["firewall"] * 5
+              blocked_dmg = (state["firewall"] * 5) // 2 if threat.get("trait") == "STEALTH" else state["firewall"] * 5
               dmg_taken = max(0, scaled_dmg - blocked_dmg)
-              reward = int(((threat["reward"] // 2) + state ["passive_income"]) * state["reward_mult"])
-              state["hp"] -= dmg_taken
-              state["credits"] += reward 
-              state["blocked"] += 1
-              state["wave"] += 1 
-              tick_cooldowns(state)
-              state["current_threat"] = get_next_threat(state["wave"])
-              play_sfx("damage" if dmg_taken > 0 else "defend")
-              event_msg = trigger_random_event(state)
-              state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]{event_msg}"
+
+              if threat.get("phases", 1) > 1:
+                      threat["phases"] -= 1
+                      state["hp"] -= dmg_taken
+                      play_sfx("damage")
+                      state["last_log"] = f"[bold yellow] Boss Shield Broken! Took {dmg_taken} DMG - 1 phase left on {threat['name']}![/bold yellow]"
+              else:
+                    reward = int(((threat["reward"] // 2) + state["passive_income"]) * state["reward_mult"])
+                    state["hp"] -= dmg_taken
+                    state["credits"] += reward
+                    state["blocked"] += 1
+                    state["wave"] += 1
+                    tick_cooldowns(state)
+                    state["current_threat"] = get_next_threat(state["wave"])
+                    play_sfx("damage" if dmg_taken > 0 else "defend")
+                    event_msg = trigger_random_event(state)
+                    state["last_log"] = f"[cyan]Defended {threat['name']}! Took{dmg_taken} DMG, earned +${reward}.[/cyan]{event_msg}"
               
           elif action == "s":
                open_upgrade_shop(state)
@@ -402,9 +418,15 @@ def main():
                     play_sfx("counter_win")
                     event_msg = trigger_random_event(state)
                     state["last_log"] = f"[bold green]COUNTER-HACK SUCCESS! Blocked {threat['name']} (0 DMG) and stole +${reward}![/bold green]{event_msg}"
+
                else:
                     scaled_dmg = int(threat["damage"] * state["dmg_mult"])
                     state["hp"] -= scaled_dmg
+                    leech_msg = ""
+                    if threat.get("trait") == "LEECH":
+                         stolen = min(state["credits"], 25)
+                         state["credits"] -= stolen
+                         leech_msg = f"[bold red]Leeched -${stolen} credits![/bold red]"
                     play_sfx("damage")
                     state["last_log"] = f"[bold red]COUNTER-HACK FAILED bro! Took Full {scaled_dmg} DMG from{threat['name']}![/bold red]"
 
@@ -412,6 +434,12 @@ def main():
              if state["credits"] >= 40 and state["hp"] < state["max_hp"]:
                   state["credits"] -= 40
                   state["hp"] = min(state["max_hp"], state["hp"] + 30)
+                  leech_msg =""
+                  if state["current_threat"].get("trait") == "LEECH":
+                       stolen = min(state["credits"], 25)
+                       state["credits"] -= stolen
+                       leech_msg = f" [bold red]({state['current_threat']['name']} leeched -${stolen}!)[/bold red]"
+                  play_sfx("upgrade")
                   state["last_log"] = "[green]Emergency patch applied! Restored +30 Server HP.[/green]"
              elif state["hp"] >= state["max_hp"]:
                   state["last_log"] = "[yellow]Server HP is already at 100%![/yellow]"
