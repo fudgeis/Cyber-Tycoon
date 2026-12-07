@@ -125,7 +125,6 @@ def get_next_threat(wave: int) -> dict:
         "phases": base.get("phases", 1),
     }
      
-
 def get_server_art(rack_level: int, hp: int) -> str:
     status_light = "[bold green]●ONLINE[/bold green]" if hp > 40 else "[bold red]●CRITICAL[/bold red]"
     if rack_level == 1:
@@ -209,8 +208,7 @@ def open_abilities_menu(state: dict):
             state["last_log"] = "[bold green]Kernel Snapshot Restored! Server HP back to 100%[/bold green]"
         else:
             state["last_log"] = f"[red]Kernel Snapshot recharging ({cd['snap']} waves left)![/red]"
-              
-           
+                  
 def render_dashboard(state: dict, animate: bool = True):
      console.clear()
      if state["wave"] % 5 == 0:
@@ -339,6 +337,34 @@ def open_upgrade_shop(state: dict):
           else:
                state["last_log"] = "[red]Insufficient credits! Need $100 for Mining upgrade.[/red]"
 
+def open_profile_menu(records: dict):
+     unlocked = set(records.get("badges", []))
+     all_badges = [
+          ("FIRST BLOOD", "Block your first cyber threat"),
+          ("QUANTUM ARCHITECT", "Upgrade Server Rack to Tier 3"),
+          ("BOSS SLAYER", "Survive past wave 5"),
+          ("ELITER OPERATIVE", "Reach wave 10+ on Elite (Hardcore) mode"),
+          
+     ]
+
+     badge_table = Table(title="[bold magenta]NETGUARD CAREER BADGES[/bold magenta]", box=box.ROUNDED)
+     badge_table.add_column("Badge", style="bold cyan")
+     badge_table.add_column("Status")
+     badge_table.add_column("How to Unlock", style="dim")
+
+     for name, desc in all_badges:
+          status = "[bold green]UNLOCKED[/bold green]" if name in unlocked else "[bold red]LOCKED[/bold red]"
+          badge_table.add_row(name, status, desc)
+
+     console.print(Panel(
+          f"[bold yellow]OPERATIVE CAREER RECORD[/bold yellow]\n"
+          f"All-Time Best Wave: [bold cyan]Wave {records.get('best_wave', 1)}[/bold cyan]  |  "
+          f"Career Threats Blocked: [bold green]{records.get('career_blocked')}",
+          border_style="yellow"
+     ))
+     console.print(badge_table)
+     Prompt.ask("\n[bold dim]Press Enter to return to console[/bold dim]", default="")
+
 def main():
      records = load_records()
      diff = select_difficulty()
@@ -369,8 +395,8 @@ def main():
           first_render = False
 
           action = Prompt.ask(
-               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold cyan]A[/bold cyan]bilities / [bold green]R[/bold green]epair [$40] / [bold yellow]S[/bold yellow]hop / [bold dim]Q[/bold dim]uit)",
-                choices=["d","c","a","r","s","q","D","C","A","R","S","Q"],
+               "\n[bold white]Command[/bold white] ([bold cyan]D[/bold cyan]efend / [bold magenta]C[/bold magenta]ounter-Hack / [bold cyan]A[/bold cyan]bilities / [bold green]R[/bold green]epair [$40] / [bold yellow]S[/bold yellow]hop / [bold yellow]P[/bold yellow]rofile / [bold dim]Q[/bold dim]uit)",
+                choices=["d","c","a","r","s","p","q","D","C","A","R","S","P","Q"],
                 show_choices=False
           ).lower()
 
@@ -449,6 +475,9 @@ def main():
           elif action == "a":
                open_abilities_menu(state)
 
+          elif action =="p":
+               open_profile_menu(records)
+
      if state["hp"] <= 0:
           play_sfx("gameover")
           if state["wave"] > records["best_wave"]:
@@ -468,4 +497,4 @@ def main():
           input("\nPress Enter to exit...")
 
 if __name__=="__main__":
-     main()         
+     main()
