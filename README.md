@@ -2,7 +2,8 @@
 
 a terminal-based cyber defense and server tycoon game i built in python using the `rich` library. you manage a data center rack, block incoming cyber attacks, counter-hack threats for extra cash, and try to survive as many waves as possible before your server hp hits 0.
 
-![gameplay](./screenshot.png)
+<img width="1445" height="607" alt="Screenshot 2026-12-07 120525" src="https://github.com/user-attachments/assets/bfa59738-8e60-4d56-92d2-fd3edd54529a" />
+
 
 ## what's in the game
 - **3 difficulty modes:** recruit (easy), analyst (normal), and elite (hardcore) with different starting hp, credits, and enemy damage scaling.
