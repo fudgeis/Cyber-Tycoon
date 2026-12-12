@@ -1,5 +1,8 @@
 ## cyber-tycoon
 made this terminal game in python with rich where you run a server rack and try not to get wiped by waves of attacks.
+
+<img width="1445" height="607" alt="Screenshot 2026-12-07 120525" src="https://github.com/user-attachments/assets/e69f48b4-470d-4174-81a1-561a33aec363" />
+
 keys
 
 • d: defend (firewall blocks lv * 5, stealth cuts that in half)
