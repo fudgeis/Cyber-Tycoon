@@ -1,5 +1,9 @@
 ## Cyber-tycoon
 
+<img width="1445" height="607" alt="Screenshot 2026-12-07 120525" src="https://github.com/user-attachments/assets/e69f48b4-470d-4174-81a1-561a33aec363" />
+
+keys
+
 made this terminal cyber defense and server tycoon game in python using rich. you run a data center rack, manage your hp and credits between waves, and try to survive as long as possible before incoming attacks wipe out your server.
 
 ## how the game works
@@ -45,5 +49,6 @@ pip install -r requirements.txt
 python main.py
 ```
 
+
 ## Why i made it: 
-I love using the rich library and its colorful themes and I wanted to rack up hours on Embassy (:
+I love using the rich library and its colorful themes and I wanted to rack up hours on Embassy (:)
